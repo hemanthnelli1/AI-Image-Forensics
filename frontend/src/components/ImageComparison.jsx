@@ -4,7 +4,7 @@ function ImageComparison({ result }) {
   if (!result) return null;
 
   // Backend URL
-  const API = "http://localhost:5000";
+  const API = import.meta.env.VITE_API_URL.replace("/api", "");
 
   const images = [
     {

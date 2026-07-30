@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.git
+.gitignore
+dataset/
+history/
+logs/
+outputs/
+reports/
+uploads/
+frontend/node_modules/
