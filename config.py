@@ -83,7 +83,7 @@ class Config:
 
     PORT = 5000
 
-    DEBUG = True
+    DEBUG = False
 
     SECRET_KEY = "AI_IMAGE_FORENSICS"
 

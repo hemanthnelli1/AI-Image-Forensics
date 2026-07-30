@@ -405,7 +405,8 @@ def analyze():
             fft_image=(
                 f"/api/image/{fft_path.name}"
                 if fft_path
-                else None
+                else
+                 None
             ),
 
             texture_image=(

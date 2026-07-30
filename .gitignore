@@ -7,8 +7,11 @@ venv/
 dataset/
 database/
 outputs/
-models/
+models/*
+!models/cifake_model.keras
 checkpoints/
+
+
 
 .env
 .DS_Store
