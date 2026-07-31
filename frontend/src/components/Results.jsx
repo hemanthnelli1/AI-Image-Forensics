@@ -19,7 +19,7 @@ function Results({ result }) {
   const prediction = result.prediction || "Unknown";
   const confidence = Number(result.confidence || 0);
   const confidencePercent = confidence <= 1 ? confidence * 100 : confidence;
-  const isFake = String(prediction).toUpperCase() === "FAKE";
+  const isFake = String(prediction).toUpperCase().includes("AI");
 
   const analysis = result.analysis || {};
   // Single-accent theme: fake uses the brand accent, authentic uses off-white.
@@ -46,8 +46,8 @@ function Results({ result }) {
         <div className={`verdict-mark-col ${isFake ? "is-fake" : "is-real"}`}>
           <VerdictMark isFake={isFake} size={72} />
           <span className={`verdict-label ${isFake ? "accent" : ""}`}>
-            {String(prediction).toUpperCase()}
-          </span>
+  {isFake ? "AI GENERATED" : "AUTHENTIC"}
+</span>
         </div>
 
         <StatsCards result={result} />

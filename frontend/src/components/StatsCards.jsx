@@ -18,7 +18,9 @@ function StatsCards({ result }) {
 
   const confidence = Number(result.confidence || 0);
   const confidencePercent = confidence <= 1 ? confidence * 100 : confidence;
-  const isFake = String(result.prediction || "").toUpperCase() === "FAKE";
+  const isFake = String(result.prediction || "")
+  .toUpperCase()
+  .includes("AI");
 
   return (
     <div className="stats-strip">

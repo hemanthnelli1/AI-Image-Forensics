@@ -7,7 +7,7 @@ function AnalysisSummary({ result }) {
   const prediction = String(result.prediction || "UNKNOWN").toUpperCase();
   const confidence = Number(result.confidence || 0);
   const confidencePercent = confidence <= 1 ? confidence * 100 : confidence;
-  const fake = prediction === "FAKE";
+  const fake = prediction.includes("AI");
 
   const { ref, value } = useCountUp(confidencePercent, { decimals: 2 });
 

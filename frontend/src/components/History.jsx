@@ -60,8 +60,9 @@ function History() {
       ) : (
         <div className="history-list">
           {history.map((item, index) => {
-            const fake =
-              String(item.prediction).toUpperCase() === "FAKE";
+            const isFake = String(item.prediction || "")
+  .toUpperCase()
+  .includes("AI");
 
             return (
               <motion.div

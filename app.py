@@ -325,17 +325,23 @@ def analyze():
         # PDF Report
         # -------------------------------------------------
 
-        report_path = generate_report(
-          image_path=upload_path,
-          prediction=prediction,
-          confidence=confidence,
-          metadata_json=None,
-          texture_json=texture_json,
-          compression_json=compression_json,
-          gradcam_image=gradcam_path,
-          fft_image=fft_path,
-          ela_image=ela_path,
-        )
+        report_path = None
+
+        try:
+          
+          report_path = generate_report(
+              image_path=upload_path,
+              prediction=prediction,
+              confidence=confidence,
+              metadata_json=metadata_json,
+              texture_json=texture_json,
+              compression_json=compression_json,
+              gradcam_image=gradcam_path,
+              fft_image=fft_path,
+              ela_image=ela_path,
+          )
+        except Exception as e:
+          logger.exception(f"PDF generation failed: {e}")
 
         # -------------------------------------------------
         # Save Database
@@ -427,8 +433,12 @@ def analyze():
         else f"{(1 - confidence) * 100:.2f}%"
     ),
 },
-
-            report_url=f"/api/report/{report_path.name}",
+report_url=(
+    f"/api/report/{report_path.name}"
+    if report_path
+    else None
+),
+            
 
         )
 

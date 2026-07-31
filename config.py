@@ -69,8 +69,8 @@ class Config:
     # =====================================================
 
     CLASS_NAMES = {
-        0: "Human",
-        1: "AI Generated"
+    0: "Real Image",
+    1: "AI Generated Image"
     }
 
     CONFIDENCE_THRESHOLD = 0.50

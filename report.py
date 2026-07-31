@@ -120,10 +120,7 @@ def _section_header(title, accent):
     ]))
     return head
 
-value = _esc(str(v)).replace("\n", "<br/>")
 
-if len(value) > 300:
-    value = value[:300] + "... (truncated)"
 
 def _kv_table(data):
     rows = [[
@@ -134,7 +131,9 @@ def _kv_table(data):
         if isinstance(v, (list, dict)):
             v = json.dumps(v, indent=2)
         label = _esc(str(k).replace("_", " ").title())
-        value = _esc(v).replace("\n", "<br/>")
+        value = _esc(str(v)).replace("\n", "<br/>")
+        if len(value) > 300:
+            value = value[:300] + "... (truncated)"
         rows.append([
             Paragraph(label, styles["CellLabel"]),
             Paragraph(value, styles["CellValue"]),

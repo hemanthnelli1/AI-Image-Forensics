@@ -38,7 +38,9 @@ function ForensicsMetrics({ result }) {
   const humanConfidence =
     confidenceRaw <= 1 ? confidenceRaw * 100 : confidenceRaw;
   const aiConfidence =
-    prediction === "FAKE" ? humanConfidence : 100 - humanConfidence;
+  prediction.includes("AI")
+    ? humanConfidence
+    : 100 - humanConfidence;
 
   // Single theme accent across every row — no unrelated hues.
   const metrics = [
