@@ -120,6 +120,10 @@ def _section_header(title, accent):
     ]))
     return head
 
+value = _esc(str(v)).replace("\n", "<br/>")
+
+if len(value) > 300:
+    value = value[:300] + "... (truncated)"
 
 def _kv_table(data):
     rows = [[
@@ -317,7 +321,7 @@ def generate_report(
     story.append(_verdict_box(prediction, confidence))
     story.append(Spacer(1, 24))
 
-    add_section(story, "Metadata", _load_json(metadata_json), ACCENT)
+    # add_section(story, "Metadata", _load_json(metadata_json), ACCENT)
     add_section(story, "Texture Analysis", _load_json(texture_json), ACCENT_CYAN)
     add_section(story, "Compression Analysis", _load_json(compression_json), ACCENT_AMBER)
 

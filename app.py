@@ -326,25 +326,15 @@ def analyze():
         # -------------------------------------------------
 
         report_path = generate_report(
-
-            image_path=upload_path,
-
-            prediction=prediction,
-
-            confidence=confidence,
-
-            metadata_json=metadata_json,
-
-            texture_json=texture_json,
-
-            compression_json=compression_json,
-
-            gradcam_image=gradcam_path,
-
-            fft_image=fft_path,
-
-            ela_image=ela_path,
-
+          image_path=upload_path,
+          prediction=prediction,
+          confidence=confidence,
+          metadata_json=None,
+          texture_json=texture_json,
+          compression_json=compression_json,
+          gradcam_image=gradcam_path,
+          fft_image=fft_path,
+          ela_image=ela_path,
         )
 
         # -------------------------------------------------
