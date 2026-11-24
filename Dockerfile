@@ -23,4 +23,4 @@ COPY . .
 
 ENV PORT=8080
 
-CMD gunicorn --bind 0.0.0.0:$PORT --timeout 180 --graceful-timeout 30 app:app
+CMD gunicorn --preload --bind 0.0.0.0:$PORT --timeout 180 --graceful-timeout 30 app:app
