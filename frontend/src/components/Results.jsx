@@ -9,7 +9,9 @@ import VerdictMark from "./VerdictMark";
 
 import { Download, Image as ImageIcon, Cpu } from "lucide-react";
 
-const API = import.meta.env.VITE_API_URL.replace("/api", "");
+const API = (
+  import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || "/api"
+).replace("/api", "");
 const resolveUrl = (path) =>
   !path ? null : path.startsWith("http") ? path : `${API}${path}`;
 

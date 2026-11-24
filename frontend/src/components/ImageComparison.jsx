@@ -4,7 +4,9 @@ function ImageComparison({ result }) {
   if (!result) return null;
 
   // Backend URL
-  const API = import.meta.env.VITE_API_URL.replace("/api", "");
+  const API = (
+    import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || "/api"
+  ).replace("/api", "");
 
   const images = [
     {
