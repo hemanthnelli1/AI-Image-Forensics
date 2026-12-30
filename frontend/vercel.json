@@ -1,0 +1,1 @@
+{"functions":{"api/verdict.py":{"includeFiles":"api/classifier.tflite"}}}
