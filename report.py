@@ -131,9 +131,11 @@ def _kv_table(data):
         if isinstance(v, (list, dict)):
             v = json.dumps(v, indent=2)
         label = _esc(str(k).replace("_", " ").title())
-        value = _esc(str(v)).replace("\n", "<br/>")
+        # Truncate plain text so line breaks and escaped entities stay intact.
+        value = str(v)
         if len(value) > 300:
             value = value[:300] + "... (truncated)"
+        value = _esc(value).replace("\n", "<br/>")
         rows.append([
             Paragraph(label, styles["CellLabel"]),
             Paragraph(value, styles["CellValue"]),
