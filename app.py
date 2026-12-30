@@ -170,6 +170,7 @@ def health():
 # Serialize memory-intensive plots. The initial response only needs the
 # classifier, metadata and compression. Cache each derived file on first use.
 artifact_lock = RLock()
+analysis_lock = RLock()
 
 
 def artifact_paths(stem):
@@ -257,6 +258,13 @@ def history():
     methods=["POST"],
 )
 def analyze():
+    # Only one upload at a time can use the classifier and write history.
+    # Large images must also avoid competing with full-resolution plots.
+    with analysis_lock:
+        return analyze_upload()
+
+
+def analyze_upload():
 
     try:
 
@@ -295,9 +303,13 @@ def analyze():
         # Prediction
         # -------------------------------------------------
 
-        prediction_result = predict_image(
-            upload_path
-        )
+        with Image.open(upload_path) as source:
+            large = source.width * source.height > 4_000_000
+        if large:
+            with artifact_lock:
+                prediction_result = predict_image(upload_path)
+        else:
+            prediction_result = predict_image(upload_path)
 
         prediction = prediction_result[
             "prediction"
