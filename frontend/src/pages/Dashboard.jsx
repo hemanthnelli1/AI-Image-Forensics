@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import Upload from "../components/Upload";
 import Results from "../components/Results";
 import Loader from "../components/Loader";
+import BeyondThePixels from "../beyond/Entry";
 
 import { uploadImage, healthCheck, quickVerdict } from "../api";
 
@@ -224,6 +225,9 @@ function Dashboard() {
       )}
 
       {result && <Results result={result} />}
+      {result?.report_url && result?.original_image && (
+        <BeyondThePixels key={preview} result={result} file={selectedFile} src={preview} />
+      )}
     </motion.div>
   );
 }
