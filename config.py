@@ -5,6 +5,7 @@ Configuration File
 =========================================================
 """
 
+import os
 from pathlib import Path
 
 
@@ -63,6 +64,7 @@ class Config:
     MODEL_NAME = "EfficientNetB0"
 
     MODEL_SAVE_PATH = MODELS_DIR / "cifake_model.keras"
+    LITE_RUNTIME = os.getenv("TRUELENS_RUNTIME") == "lite"
 
     # =====================================================
     # Prediction

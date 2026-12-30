@@ -36,10 +36,13 @@ api.interceptors.response.use(
    Upload Image
 ------------------------------*/
 export const uploadImage = async (file) => {
+  // Wait for a sleeping instance before sending image bytes. Never replay a POST.
+  if (pendingHealth) await pendingHealth;
   const formData = new FormData();
   formData.append("image", file);
 
   const response = await api.post("/analyze", formData, {
+    timeout: 300000,
     headers: {
       "Content-Type": "multipart/form-data",
     },
@@ -59,9 +62,28 @@ export const fetchHistory = async () => {
 /* -----------------------------
    Health Check
 ------------------------------*/
-export const healthCheck = async () => {
-  const response = await api.get("/health");
-  return response.data;
+let pendingHealth;
+
+async function checkWhenReady() {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const { data } = await api.get("/health", { timeout: 45000 });
+      if (typeof data?.success === "boolean") return data;
+      // A hosting provider can return an HTML startup page with status 200.
+      if (attempt >= 3) return { success: false };
+    } catch (error) {
+      const status = error.response?.status;
+      if (attempt >= 3 || (status && ![502, 503, 504].includes(status))) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
+  }
+}
+
+export const healthCheck = () => {
+  if (!pendingHealth) {
+    pendingHealth = checkWhenReady().finally(() => { pendingHealth = null; });
+  }
+  return pendingHealth;
 };
 
 /* -----------------------------

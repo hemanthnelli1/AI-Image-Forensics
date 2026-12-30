@@ -21,6 +21,23 @@ def compute_fft(image_path):
     if image is None:
         raise FileNotFoundError(f"Unable to read image: {image_path}")
 
+    if Config.LITE_RUNTIME:
+        # A real input has a conjugate-symmetric spectrum. Compute one half
+        # in single precision and avoid two full complex128 arrays.
+        from scipy.fft import rfft2
+
+        width = image.shape[1]
+        half = np.abs(rfft2(image.astype(np.float32), overwrite_x=True, workers=1))
+        np.log1p(half, out=half)
+        half *= 20
+        magnitude = np.empty(image.shape, dtype=np.float32)
+        magnitude[:, :half.shape[1]] = half
+        mirrored = half[:, 1:(width + 1) // 2][:, ::-1]
+        magnitude[0, half.shape[1]:] = mirrored[0]
+        magnitude[1:, half.shape[1]:] = mirrored[:0:-1]
+        del mirrored, half
+        return image, np.fft.fftshift(magnitude)
+
     fft = np.fft.fft2(image)
     fft_shift = np.fft.fftshift(fft)
 
@@ -49,9 +66,20 @@ def save_visualization(original, spectrum, image_path):
 
     return output
 
+
+def plot_size(data):
+    # Each panel of the 300 dpi plot is at most 1500 pixels wide.
+    scale = 1500 / max(data.shape)
+    if scale >= 1:
+        return data
+    size = tuple(max(1, round(n * scale)) for n in data.shape[::-1])
+    return cv2.resize(data, size, interpolation=cv2.INTER_AREA)
+
 def generate_fft(image_path):
 
     original, spectrum = compute_fft(image_path)
+    if Config.LITE_RUNTIME:
+        original, spectrum = plot_size(original), plot_size(spectrum)
 
     return save_visualization(
         original,

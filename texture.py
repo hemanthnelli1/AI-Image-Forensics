@@ -25,7 +25,17 @@ def extract_features(image_path):
     if img is None:
         raise FileNotFoundError(image_path)
 
-    lbp = local_binary_pattern(img, POINTS, RADIUS, method="uniform")
+    if Config.LITE_RUNTIME:
+        # Uniform LBP codes fit in a byte. Include neighboring rows so that
+        # strip boundaries have the same pixels as the full-frame calculation.
+        lbp = np.empty_like(img)
+        for start in range(0, img.shape[0], 256):
+            stop = min(start + 256, img.shape[0])
+            top = max(0, start - RADIUS)
+            block = local_binary_pattern(img[top:stop + RADIUS], POINTS, RADIUS, method="uniform")
+            lbp[start:stop] = block[start - top:stop - top]
+    else:
+        lbp = local_binary_pattern(img, POINTS, RADIUS, method="uniform")
     hist, _ = np.histogram(lbp.ravel(),
                            bins=np.arange(0, POINTS + 3),
                            range=(0, POINTS + 2))
@@ -82,6 +92,9 @@ def save_outputs(img, lbp, features, image_path):
 def generate_texture(image_path):
 
     img, lbp, features = extract_features(image_path)
+    if Config.LITE_RUNTIME:
+        from fft import plot_size
+        img, lbp = plot_size(img), plot_size(lbp)
 
     image_out, json_out = save_outputs(
         img,

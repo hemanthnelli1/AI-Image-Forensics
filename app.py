@@ -6,6 +6,7 @@ Production Flask Backend
 """
 
 import logging
+import tempfile
 import traceback
 from pathlib import Path
 from datetime import datetime
@@ -21,11 +22,14 @@ from flask import (
 
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
+from PIL import Image
 
 from config import Config
 
-from predict import predict_image
-from gradcam import generate as generate_gradcam
+if Config.LITE_RUNTIME:
+    from predict_lite import predict_image
+else:
+    from predict import predict_image
 from ela import generate_ela
 from fft import generate_fft
 from texture import generate_texture
@@ -103,6 +107,22 @@ def unique_filename(filename):
     extension = filename.rsplit(".", 1)[1].lower()
 
     return f"{uuid4().hex}.{extension}"
+
+
+def forensic_input(original, directory):
+    """Bound scratch space for very large photos on the 512 MiB instance."""
+    if not Config.LITE_RUNTIME:
+        return original
+    with Image.open(original) as image:
+        scale = (13_000_000 / (image.width * image.height)) ** 0.5
+        if scale >= 1:
+            return original
+        target = tuple(max(1, int(n * scale)) for n in image.size)
+        image.draft("RGB", target)
+        image.thumbnail(target, Image.Resampling.LANCZOS)
+        path = Path(directory) / (original.stem + ".png")
+        image.convert("RGB").save(path, compress_level=1)
+        return path
 
 
 def success(**kwargs):
@@ -198,6 +218,7 @@ def history():
 )
 def analyze():
 
+    scratch = None
     try:
 
         if "image" not in request.files:
@@ -253,6 +274,8 @@ def analyze():
         
 
         gradcam_path = None
+        scratch = tempfile.TemporaryDirectory()
+        analysis_path = forensic_input(upload_path, scratch.name)
 
         # -------------------------------------------------
         # ELA
@@ -260,7 +283,7 @@ def analyze():
 
         try:
 
-            ela_path = generate_ela(upload_path)
+            ela_path = generate_ela(analysis_path)
 
         except Exception as e:
 
@@ -274,7 +297,7 @@ def analyze():
 
         try:
 
-            fft_path = generate_fft(upload_path)
+            fft_path = generate_fft(analysis_path)
         except Exception as e:
 
             logger.exception(e)
@@ -288,7 +311,7 @@ def analyze():
         try:
 
             texture_image, texture_json = generate_texture(
-                  upload_path
+                  analysis_path
             )
 
 
@@ -304,6 +327,9 @@ def analyze():
         # -------------------------------------------------
 
         metadata = extract_metadata(upload_path)
+        if analysis_path != upload_path:
+            with Image.open(analysis_path) as working:
+                metadata["forensic_map_size"] = working.size
 
         metadata_json = save_metadata_report(
             metadata
@@ -450,6 +476,9 @@ report_url=(
             str(e),
             500,
         )
+    finally:
+        if scratch is not None:
+            scratch.cleanup()
 
 
 # =========================================================

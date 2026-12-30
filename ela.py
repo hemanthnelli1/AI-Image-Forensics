@@ -22,6 +22,8 @@ def generate_ela(image_path, quality=90, scale=15):
     recompressed = Image.open(temp_path)
 
     diff = ImageChops.difference(original, recompressed)
+    original.close()
+    recompressed.close()
 
     extrema = diff.getextrema()
     max_diff = max([v[1] for v in extrema])
@@ -33,6 +35,7 @@ def generate_ela(image_path, quality=90, scale=15):
     factor *= scale
 
     ela_image = ImageEnhance.Brightness(diff).enhance(factor)
+    diff.close()
 
     output_path = Config.OUTPUTS_DIR / f"{image_path.stem}_ELA.png"
     ela_image.save(output_path)
