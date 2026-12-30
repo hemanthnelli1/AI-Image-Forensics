@@ -168,7 +168,7 @@ def add_section(story, title, data, accent=ACCENT):
 
 def _verdict_box(prediction, confidence):
     is_fake = str(prediction).strip().lower() in (
-        "fake", "ai generated", "ai-generated", "synthetic",
+        "fake", "ai generated image", "ai generated", "ai-generated", "synthetic",
     )
     accent = ACCENT if is_fake else SUCCESS
     conf_pct = confidence * 100 if confidence <= 1 else confidence

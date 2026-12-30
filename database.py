@@ -77,6 +77,13 @@ class ForensicsDatabase:
         )
         self.conn.commit()
 
+    def get_by_stem(self, stem):
+        row = self.conn.execute(
+            "SELECT image_name, prediction, confidence FROM analysis_history "
+            "WHERE image_name LIKE ? LIMIT 1", (stem + ".%",)
+        ).fetchone()
+        return dict(row) if row else None
+
     def get_all(self):
         cur = self.conn.execute(
             "SELECT * FROM analysis_history ORDER BY id DESC"

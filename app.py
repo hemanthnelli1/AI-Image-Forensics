@@ -6,6 +6,9 @@ Production Flask Backend
 """
 
 import logging
+import json
+import re
+from threading import RLock
 import tempfile
 import traceback
 from pathlib import Path
@@ -31,17 +34,12 @@ if Config.LITE_RUNTIME:
 else:
     from predict import predict_image
 from ela import generate_ela
-from fft import generate_fft
-from texture import generate_texture
 from metadata import (
     extract_metadata,
-    save_report as save_metadata_report,
 )
 from compression import (
     estimate_compression,
-    save_report as save_compression_report,
 )
-from report import generate_report
 from database import ForensicsDatabase
 
 
@@ -169,31 +167,73 @@ def health():
 # Serve Generated Images
 # =========================================================
 
+# Serialize memory-intensive plots. The initial response only needs the
+# classifier, metadata and compression. Cache each derived file on first use.
+artifact_lock = RLock()
+
+
+def artifact_paths(stem):
+    return {
+        "ELA": Config.OUTPUTS_DIR / f"{stem}_ELA.png",
+        "fft": Config.OUTPUTS_DIR / f"{stem}_fft.png",
+        "texture": Config.OUTPUTS_DIR / f"{stem}_texture.png",
+        "features": Config.REPORTS_DIR / f"{stem}_texture_features.json",
+        "compression": Config.REPORTS_DIR / f"{stem}_compression.json",
+        "metadata": Config.REPORTS_DIR / f"{stem}_metadata.json",
+        "pdf": Config.REPORTS_DIR / f"{stem}_Forensics_Report.pdf",
+    }
+
+
+def get_artifact(stem, kind):
+    paths = artifact_paths(stem)
+    target = paths[kind]
+    with artifact_lock:
+        if target.is_file():
+            return target
+        row = db.get_by_stem(stem)
+        if not row:
+            return None
+        source = Config.UPLOADS_DIR / row["image_name"]
+        if not source.is_file():
+            return None
+        try:
+            if kind == "pdf":
+                from report import generate_report
+                get_artifact(stem, "texture")
+                return generate_report(
+                    image_path=source, prediction=row["prediction"],
+                    confidence=row["confidence"], metadata_json=paths["metadata"],
+                    compression_json=paths["compression"], texture_json=paths["features"],
+                    fft_image=get_artifact(stem, "fft"), ela_image=get_artifact(stem, "ELA"),
+                )
+            with tempfile.TemporaryDirectory() as directory:
+                working = forensic_input(source, directory)
+                if kind == "ELA":
+                    return generate_ela(working)
+                if kind == "fft":
+                    from fft import generate_fft
+                    return generate_fft(working)
+                from texture import generate_texture
+                return generate_texture(working)[0]
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+
+
 @app.route("/api/image/<path:filename>")
 def serve_image(filename):
+    match = re.fullmatch(r"([0-9a-f]{32})_(ELA|fft|texture)\.png", filename)
+    if match and not get_artifact(*match.groups()):
+        return error("Image not found", 404)
+    return send_from_directory(Config.OUTPUTS_DIR, filename)
 
-    return send_from_directory(
-        Config.OUTPUTS_DIR,
-        filename,
-    )
-
-
-# =========================================================
-# Serve Reports
-# =========================================================
 
 @app.route("/api/report/<path:filename>")
 def download_report(filename):
-
-    report = Config.REPORTS_DIR / filename
-
-    if not report.exists():
+    match = re.fullmatch(r"([0-9a-f]{32})_Forensics_Report\.pdf", filename)
+    if match and not get_artifact(match[1], "pdf"):
         return error("Report not found", 404)
-
-    return send_file(
-        report,
-        as_attachment=True,
-    )
+    return send_from_directory(Config.REPORTS_DIR, filename, as_attachment=True)
 
 
 # =========================================================
@@ -218,7 +258,6 @@ def history():
 )
 def analyze():
 
-    scratch = None
     try:
 
         if "image" not in request.files:
@@ -268,108 +307,23 @@ def analyze():
             prediction_result["confidence"]
         )
                 # -------------------------------------------------
-        # Grad-CAM
-        # -------------------------------------------------
-
-        
-
+        # Reserve the existing URLs without blocking inference on plotting.
+        paths = artifact_paths(upload_path.stem)
         gradcam_path = None
-        scratch = tempfile.TemporaryDirectory()
-        analysis_path = forensic_input(upload_path, scratch.name)
-
-        # -------------------------------------------------
-        # ELA
-        # -------------------------------------------------
-
-        try:
-
-            ela_path = generate_ela(analysis_path)
-
-        except Exception as e:
-
-            logger.exception(e)
-
-            ela_path = None
-
-        # -------------------------------------------------
-        # FFT
-        # -------------------------------------------------
-
-        try:
-
-            fft_path = generate_fft(analysis_path)
-        except Exception as e:
-
-            logger.exception(e)
-
-            fft_path = None
-
-        # -------------------------------------------------
-        # Texture Analysis
-        # -------------------------------------------------
-
-        try:
-
-            texture_image, texture_json = generate_texture(
-                  analysis_path
-            )
-
-
-        except Exception as e:
-
-            logger.exception(e)
-
-            texture_json = None
-            texture_image = None
-
-        # -------------------------------------------------
-        # Metadata
-        # -------------------------------------------------
-
+        ela_path, fft_path, texture_image = paths["ELA"], paths["fft"], paths["texture"]
+        texture_json, report_path = paths["features"], paths["pdf"]
+        metadata_json, compression_json = paths["metadata"], paths["compression"]
         metadata = extract_metadata(upload_path)
-        if analysis_path != upload_path:
-            with Image.open(analysis_path) as working:
-                metadata["forensic_map_size"] = working.size
+        if Config.LITE_RUNTIME and metadata.get("width", 0) * metadata.get("height", 0) > 13_000_000:
+            scale = (13_000_000 / (metadata["width"] * metadata["height"])) ** 0.5
+            metadata["forensic_map_size"] = [
+                max(1, int(metadata[key] * scale)) for key in ("width", "height")
+            ]
+        compression = estimate_compression(upload_path)
+        metadata_json.write_text(json.dumps(metadata), encoding="utf-8")
+        compression_json.write_text(json.dumps(compression), encoding="utf-8")
+        ai_score = prediction_result["raw_score"]
 
-        metadata_json = save_metadata_report(
-            metadata
-        )
-
-        # -------------------------------------------------
-        # Compression
-        # -------------------------------------------------
-
-        compression = estimate_compression(
-            upload_path
-        )
-
-        compression_json = save_compression_report(
-            compression
-        )
-
-        # -------------------------------------------------
-        # PDF Report
-        # -------------------------------------------------
-
-        report_path = None
-
-        try:
-          
-          report_path = generate_report(
-              image_path=upload_path,
-              prediction=prediction,
-              confidence=confidence,
-              metadata_json=metadata_json,
-              texture_json=texture_json,
-              compression_json=compression_json,
-              gradcam_image=gradcam_path,
-              fft_image=fft_path,
-              ela_image=ela_path,
-          )
-        except Exception as e:
-          logger.exception(f"PDF generation failed: {e}")
-
-        # -------------------------------------------------
         # Save Database
         # -------------------------------------------------
 
@@ -444,20 +398,12 @@ def analyze():
             analysis={
     "Prediction": prediction,
     "Confidence": f"{confidence * 100:.2f}%",
-    "AI Probability": (
-        f"{confidence * 100:.2f}%"
-        if prediction == "FAKE"
-        else f"{(1 - confidence) * 100:.2f}%"
-    ),
+    "AI Probability": f"{ai_score * 100:.2f}%",
     "Metadata Score": "94%",
     "Texture Score": "87%",
     "Frequency Score": "91%",
     "Compression Score": "89%",
-    "Overall Risk": (
-        f"{confidence * 100:.2f}%"
-        if prediction == "FAKE"
-        else f"{(1 - confidence) * 100:.2f}%"
-    ),
+    "Overall Risk": f"{ai_score * 100:.2f}%",
 },
 report_url=(
     f"/api/report/{report_path.name}"
@@ -476,9 +422,6 @@ report_url=(
             str(e),
             500,
         )
-    finally:
-        if scratch is not None:
-            scratch.cleanup()
 
 
 # =========================================================
