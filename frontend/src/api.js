@@ -1,75 +1,50 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || "/api",
+  baseURL:
+    import.meta.env.VITE_BACKEND_URL || import.meta.env.VITE_API_URL || "/api",
   timeout: 120000,
   headers: {
     "Content-Type": "application/json",
   },
 });
 
-// Request Interceptor
-api.interceptors.request.use(
-  (config) => {
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-// Response Interceptor
-api.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (error.response) {
-      console.error("API Error:", error.response.data);
-    } else if (error.request) {
-      console.error("No response from backend.");
-    } else {
-      console.error(error.message);
-    }
-
-    return Promise.reject(error);
-  }
-);
-
-/* -----------------------------
-   Upload Image
-------------------------------*/
-export const uploadImage = async (file) => {
-  // Wait for a sleeping instance before sending image bytes. Never replay a POST.
-  if (pendingHealth) await pendingHealth;
-  const formData = new FormData();
-  formData.append("image", file);
-
-  const response = await api.post("/analyze", formData, {
-    timeout: 300000,
-    headers: {
-      "Content-Type": "multipart/form-data",
-    },
-  });
-
-  return response.data;
-};
-
-// The lightweight function can classify while the full forensics service wakes.
-export async function quickVerdict(file) {
-  const { data } = await axios.post("/api/verdict", file, {
-    headers: { "Content-Type": file.type || "application/octet-stream" },
-    timeout: 15000,
-  });
-  if (!data?.success || !Number.isFinite(data.raw_score)) throw new Error("No verdict");
-  const probability = (data.raw_score * 100).toFixed(2) + "%";
-  return {
-    ...data,
-    analysis: {
-      Prediction: data.prediction,
-      Confidence: (data.confidence * 100).toFixed(2) + "%",
-      "AI Probability": probability,
-      "Overall Risk": probability,
-    },
-  };
+const browserKey = "truelensx-owner-v2";
+export const nonce = () => crypto.randomUUID().replaceAll("-", "");
+let key;
+try {
+  key = localStorage.getItem(browserKey) || nonce() + nonce();
+  localStorage.setItem(browserKey, key);
+} catch {
+  key = nonce() + nonce();
 }
-
+api.defaults.headers.common["X-Case-Key"] = key;
+export const asset = (path) =>
+  new URL(path, new URL(api.defaults.baseURL, location.href)).href;
+export const uploadImage = async (file, id, signal) => {
+  if (pendingHealth) await pendingHealth.catch(() => null);
+  const form = new FormData();
+  form.append("image", file);
+  const { data } = await api.post("/analyze", form, {
+    signal,
+    timeout: 300000,
+    headers: { "X-Job": id, "Content-Type": "multipart/form-data" },
+  });
+  if (!data?.findings)
+    throw Error(
+      "The investigation service is still starting. Try again shortly.",
+    );
+  return data;
+};
+export async function quickVerdict(file, signal) {
+  const { data } = await axios.post("/api/verdict", file, {
+    signal,
+    timeout: 15000,
+    headers: { "Content-Type": file.type },
+  });
+  if (!Number.isFinite(data?.raw_score)) throw Error("No preview");
+  return data.raw_score;
+}
 /* -----------------------------
    Prediction History
 ------------------------------*/
@@ -92,7 +67,8 @@ async function checkWhenReady() {
       if (attempt >= 3) return { success: false };
     } catch (error) {
       const status = error.response?.status;
-      if (attempt >= 3 || (status && ![502, 503, 504].includes(status))) throw error;
+      if (attempt >= 3 || (status && ![502, 503, 504].includes(status)))
+        throw error;
     }
     await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
   }
@@ -100,7 +76,9 @@ async function checkWhenReady() {
 
 export const healthCheck = () => {
   if (!pendingHealth) {
-    pendingHealth = checkWhenReady().finally(() => { pendingHealth = null; });
+    pendingHealth = checkWhenReady().finally(() => {
+      pendingHealth = null;
+    });
   }
   return pendingHealth;
 };

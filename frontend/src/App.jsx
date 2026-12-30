@@ -10,6 +10,7 @@ import History from "./components/History";
 import Report from "./components/Report";
 
 import "./styles/app.css";
+import "./styles/lab.css";
 
 function App() {
   return (
@@ -30,7 +31,7 @@ function App() {
         <Footer />
       </div>
 
-      <Toaster position="top-right" />
+
     </>
   );
 }

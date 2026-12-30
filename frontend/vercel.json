@@ -1,1 +1,17 @@
-{"functions":{"api/verdict.py":{"includeFiles":"api/classifier.tflite"}}}
+{
+  "functions": {
+    "api/verdict.py": {
+      "includeFiles": "api/classifier.tflite"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/history",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/report",
+      "destination": "/index.html"
+    }
+  ]
+}

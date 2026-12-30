@@ -58,7 +58,7 @@ function Upload({ selectedFile, preview, onSelect }) {
           <p>or click to browse your computer</p>
 
           <span className="dropzone-meta">
-            JPG · JPEG · PNG · WEBP — Max 20 MB
+            Still JPG · PNG · BMP · WEBP / 20 MiB · 24 MP / Paste with Ctrl + V
           </span>
         </div>
       ) : (
