@@ -53,8 +53,11 @@ def write(case):
     line("Evidence quality / source",case["quality"]+"  /  "+f["source"])
     line("Image DNA",f'{dna["format"]}   {dna["width"]} x {dna["height"]}   {dna["mode"]}   {dna["size_bytes"]} bytes   dHash {dna["dhash"]}')
     line("SHA-256",dna["sha256"])
-    line("Model",str(case["model"]))
-    line("Selected EXIF",str(dna["exif"] or "No selected tags found"))
+    model=case["model"]
+    assessment = ("Raw AI-class output %.4f at threshold 0.5, %s ms" % (model["raw_score"],model["ms"])
+                  if "raw_score" in model else "Inference unavailable" if model["applicable"] else "Skipped for this context or quality")
+    line("Model",f'{model["name"]} / {model["version"]}    {assessment}')
+    line("Selected EXIF","   /   ".join(k+" "+v for k,v in dna["exif"].items()) or "No selected tags found")
     line("Observations"," ".join(f["supporting"]+f["conflicting"]+f["neutral"]+case["warnings"]))
     line("Limits"," ".join(f["limitations"]))
     pdf.showPage()

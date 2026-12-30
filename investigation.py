@@ -1,4 +1,5 @@
 import logging
+from functools import lru_cache
 import re
 import time
 from datetime import datetime, timezone
@@ -17,6 +18,11 @@ log = logging.getLogger("TrueLensX")
 jobs = {}
 lock = Lock()
 status = "Model loading"
+
+
+@lru_cache(maxsize=1)
+def model_version():
+    return evidence.sha256(Config.MODEL_SAVE_PATH)[:12]
 
 
 class Cancelled(Exception):
@@ -84,7 +90,7 @@ def register(app):
             return jsonify(stages=[])
         if request.method=="DELETE":
             job["cancel"].set()
-        return jsonify(stages=job["stages"])
+        return jsonify(stages=job["stages"], initial=job.get("initial"))
 
     @app.post("/api/analyze")
     def analyze():
@@ -140,7 +146,7 @@ def register(app):
                 run("Fingerprint",lambda:evidence.fingerprint(path,dna))
                 applicable,quality=evidence.route(ctx,dna)
                 case.update(context=ctx,dna=dna,quality=quality)
-                model=dict(name=Config.MODEL_NAME,version=evidence.sha256(Config.MODEL_SAVE_PATH)[:12],
+                model=dict(name=Config.MODEL_NAME,version=model_version(),
                            applicable=applicable,labels=list(Config.CLASS_NAMES.values()),threshold=.5)
                 if applicable and status!="Model ready":
                     case["warnings"].append(status)
@@ -148,6 +154,7 @@ def register(app):
                 if result:
                     model.update(raw_score=result["raw_score"],ms=stages[-1]["ms"])
                 case["model"]=model
+                job["initial"] = dict(labels=ctx["labels"],quality=quality,raw_score=model.get("raw_score"))
                 case["measurements"]=evidence.layers(sample,key,case["layers"],run)
                 case["findings"]=run("Interpretation",lambda:evidence.interpret(case))
                 report=run("Report",lambda:write(case),True)

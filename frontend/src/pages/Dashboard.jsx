@@ -63,7 +63,7 @@ export async function validate(file) {
   const bytes = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
   const header = new TextDecoder("latin1").decode(bytes);
   if (
-    header.includes("acTL") ||
+    (header.startsWith("\x89PNG") && header.includes("acTL")) ||
     (header.includes("ANIM") && header.startsWith("RIFF"))
   )
     throw Error("Animated files are unsupported. Export a still frame.");
@@ -154,6 +154,9 @@ export default function Dashboard() {
     setStages([]);
     setMessage("");
     setEarly(null);
+    requestAnimationFrame(() =>
+      document.querySelector("#progress")?.scrollIntoView({ block: "center" }),
+    );
     const prep = current.current;
     prep.maps.then((images) => {
       if (work.current === job && images) setEarly((e) => ({ ...e, images }));
@@ -180,7 +183,10 @@ export default function Dashboard() {
           signal,
           timeout: 4500,
         });
-        if (work.current === job && data.stages?.length) setStages(data.stages);
+        if (work.current === job && data.stages?.length) {
+          setStages(data.stages);
+          if (data.initial) setEarly((e) => ({ ...e, initial: data.initial }));
+        }
       } catch {
         /* Final response includes the complete event log. */
       } finally {
@@ -274,10 +280,25 @@ export default function Dashboard() {
         {message && <p role="alert">{message}</p>}
       </section>
       {busy && (
-        <div className="plate" aria-live="polite">
+        <div id="progress" className="plate" aria-live="polite">
           <h2>
             {stages.length ? "Live investigation" : "Connecting & uploading"}
           </h2>
+          {early?.initial && (
+            <div className="initial">
+              <span className="code">{early.initial.labels.join(" · ")}</span>
+              <p>
+                {early.initial.raw_score == null
+                  ? "No applicable model result"
+                  : early.initial.raw_score === 0.5
+                    ? "Inconclusive model output"
+                    : early.initial.raw_score > 0.5
+                      ? "AI class favored by the model"
+                      : "Photographic class favored by the model"}{" "}
+                · Authenticity unverified
+              </p>
+            </div>
+          )}
           <Flow stages={stages} />
           {early?.images && (
             <div className="strip">
@@ -292,8 +313,11 @@ export default function Dashboard() {
             </div>
           )}
           <p>
-            Local previews · awaiting context and full evidence
-            {early?.score != null ? " · preliminary model output received" : ""}
+            {early?.images ? "Local previews" : "Processing"} · full evidence
+            pending
+            {!early?.initial && early?.score != null
+              ? " · preliminary model output received"
+              : ""}
           </p>
         </div>
       )}

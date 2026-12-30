@@ -397,3 +397,20 @@
     scroll-behavior: auto !important;
   }
 }
+
+.lab .dropzone-meta {
+  color: #cec4cf;
+  font-size: 0.8rem;
+}
+.lab .initial {
+  padding: 1rem;
+  margin: 1rem 0;
+  border-left: 2px solid var(--accent);
+  background: #ff43550c;
+}
+.lab .lens aside {
+  min-height: 390px;
+}
+.lab .scene {
+  transition: transform 0.1s ease-out;
+}
