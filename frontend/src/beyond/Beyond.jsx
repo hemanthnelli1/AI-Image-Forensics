@@ -18,10 +18,18 @@ import { Context, Ask, Story } from "./Interpret";
 import "./beyond.css";
 
 const sections = [
-  ["network", "Evidence Network", "Select a signal to see what it tells you."],
-  ["dna", "Image DNA", "Every file has an identity."],
-  ["lab", "Pixel Lab", "Compare the original with a forensic layer."],
-  ["context", "Image Context", "Does the model fit this kind of image?"],
+  [
+    "network",
+    "Evidence Network",
+    "Tap a circle to explore one finding at a time.",
+  ],
+  ["dna", "Image DNA", "Use the fingerprint to compare two copies of a file."],
+  ["lab", "Pixel Lab", "Choose a view to explore hidden details."],
+  [
+    "context",
+    "Image Context",
+    "How much can the model tell you about this image?",
+  ],
   ["ask", "Ask Evidence", ""],
   ["story", "Evidence Story", ""],
 ];

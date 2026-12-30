@@ -164,36 +164,32 @@ export function describe(result, file, pixels, ocr) {
       "AI prediction",
       prediction,
       ai
-        ? "The model assigned " +
+        ? "The model gave this image an AI score of " +
           ai +
-          " to its AI class. It compares visual patterns learned during training."
+          ". It compares visual patterns it learned from other images."
         : "The model compares visual patterns learned during training.",
       context.advice,
     ],
     [
       "Confidence",
       confidence,
-      "This is the model’s score for its selected class. It comes from the same prediction.",
-      "It is not a measured accuracy rate or the probability that the scene is genuine.",
+      "This shows how strongly the model favours its answer. A higher number means it leans more strongly towards that label.",
+      "Even a confident prediction can be wrong. This score does not tell you whether the scene actually happened.",
     ],
     [
       "Texture",
       detail == null ? "Not measured" : detail.toFixed(2) + " / 255",
       detail == null
         ? "No local detail sample is available."
-        : "On a " +
-          pixels.w +
-          " × " +
-          pixels.h +
-          " sample, brightness differs from the average of four neighbours by " +
+        : "We compared each pixel with its neighbours. The average brightness difference was " +
           detail.toFixed(2) +
-          " levels on average.",
+          " on a scale from 0 to 255. Larger differences mean more fine detail.",
       "This measures fine detail. Edges, resizing and camera noise all affect it.",
     ],
     [
       "Frequency",
-      fft ? "Spectrum supplied" : "No spectrum supplied",
-      "The frequency plot separates broad shading near the centre from fine, repeating patterns towards the edges.",
+      fft ? "Pattern view ready" : "Pattern view unavailable",
+      "Look near the centre of the plot for broad changes in light. Look towards the edges for fine, repeating details.",
       "A bright peak can come from fabrics, grids or resizing. It does not locate edits.",
     ],
     [
@@ -208,7 +204,7 @@ export function describe(result, file, pixels, ocr) {
       "Compression",
       compression,
       c.jpeg
-        ? "JPEG stores detail in blocks. The estimate uses how coarsely the encoder saved those blocks."
+        ? "Saving a JPEG removes some detail to reduce file size. The file’s settings help estimate how much detail it kept."
         : "Encoded size depends on format and image complexity. JPEG quality estimates do not apply to every file.",
       "Saving or sharing a file can change these measurements." + warning,
     ],

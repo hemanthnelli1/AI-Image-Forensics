@@ -9,6 +9,7 @@ import {
   Minimize2,
   ScanSearch,
   ArrowDownRight,
+  ArrowRight,
 } from "lucide-react";
 
 const icons = [
@@ -114,30 +115,40 @@ export default function Network({ src, evidence, jump }) {
           </small>
           <h3>{value}</h3>
           <p>{meaning}</p>
-          <p className="bp-limit">{limit}</p>
+          <p className="bp-limit">
+            <b>Keep in mind</b>
+            {limit}
+          </p>
         </motion.div>
-        <button
-          className="bp-link"
-          onClick={() =>
-            jump(
-              [0, 1].includes(index)
-                ? "context"
-                : index === 4 || index === 5
-                  ? "dna"
-                  : "lab",
-              { 2: "Noise", 3: "Frequency", 6: evidence.ela ? "ELA" : "Edges" }[
-                index
-              ],
-            )
-          }
-        >
-          {index < 2
-            ? "Check image context"
-            : [4, 5].includes(index)
-              ? "See image DNA"
-              : "Open in Pixel Lab"}{" "}
-          <ArrowDownRight size={16} />
-        </button>
+        <div className="bp-next">
+          <button
+            className="bp-link"
+            onClick={() =>
+              jump(
+                [0, 1].includes(index)
+                  ? "context"
+                  : index === 4 || index === 5
+                    ? "dna"
+                    : "lab",
+                {
+                  2: "Noise",
+                  3: "Frequency",
+                  6: evidence.ela ? "ELA" : "Edges",
+                }[index],
+              )
+            }
+          >
+            {index < 2
+              ? "Check image context"
+              : [4, 5].includes(index)
+                ? "See image DNA"
+                : "Open in Pixel Lab"}{" "}
+            <ArrowDownRight size={16} />
+          </button>
+          <button onClick={() => set((index + 1) % evidence.nodes.length)}>
+            Next finding <ArrowRight size={16} />
+          </button>
+        </div>
       </div>
     </div>
   );

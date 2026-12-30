@@ -120,8 +120,8 @@ export function Ask({ evidence }) {
   return (
     <div className="bp-ask" ref={ref}>
       <p>
-        Ask about this file. Answers use its measurements and a fixed set of
-        explanations.
+        Choose a question or type your own. Answers use only this image’s
+        results.
       </p>
       <form
         onSubmit={(ev) => {

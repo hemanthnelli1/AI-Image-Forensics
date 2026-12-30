@@ -24,6 +24,7 @@ const tools = [
   ["Region", Scan],
 ];
 const centre = { x: 0, y: 0 };
+const layerName = { ELA: "JPEG changes", Frequency: "Patterns" };
 
 export default function PixelLab({
   result,
@@ -60,7 +61,7 @@ export default function PixelLab({
     ],
     ELA: [
       e.ela && (previews[1] || url(result.ela_image)),
-      "Error Level Analysis shows differences after JPEG recompression. Ordinary edges can also appear bright.",
+      "Error Level Analysis (ELA) highlights what changes when the image is saved again as a JPEG. Bright areas alone do not prove an edit.",
       Number(e.exif.Orientation || 1) !== 1 || !previews[1],
     ],
     Frequency: [
@@ -216,11 +217,31 @@ export default function PixelLab({
               disabled={!path && name !== "ELA"}
               onClick={() => select(name)}
             >
-              {name}
+              {layerName[name] || name}
             </button>
           ),
         )}
       </div>
+      {!plot && usable && (
+        <p className="bp-how" aria-live="polite">
+          {mode === "Region" ? (
+            <Scan size={18} />
+          ) : mode === "Pan" ? (
+            <Hand size={18} />
+          ) : compare ? (
+            <ChevronsLeftRight size={18} />
+          ) : (
+            <Search size={18} />
+          )}
+          {mode === "Region"
+            ? "Drag a box on the image to measure its width and height in pixels."
+            : mode === "Pan"
+              ? "Drag the image to look around. Select Lens for a closer view."
+              : compare
+                ? "Drag the white divider to compare both sides. Move or tap anywhere else to magnify."
+                : "Move or tap on the image to magnify it. Use Zoom in to unlock panning."}
+        </p>
+      )}
       <div
         className="bp-stage"
         ref={frame}
@@ -322,7 +343,7 @@ export default function PixelLab({
         {compare && (
           <div className="bp-labels">
             <span>Original</span>
-            <span>{layer}</span>
+            <span>{layerName[layer] || layer}</span>
           </div>
         )}
         <BorderBeam />
@@ -338,7 +359,7 @@ export default function PixelLab({
               onClick={() => setMode(tool)}
             >
               <Icon size={17} />
-              {tool}
+              {tool === "Region" ? "Measure" : tool}
             </button>
           ))}
           <button
@@ -358,7 +379,7 @@ export default function PixelLab({
           </button>
           {compare && (
             <label>
-              Overlay{" "}
+              Layer opacity{" "}
               <input
                 type="range"
                 min={0}

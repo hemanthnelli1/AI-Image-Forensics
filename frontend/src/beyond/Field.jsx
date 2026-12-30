@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useInView, useReducedMotion } from "framer-motion";
 
-// Project two gridded, undulating sheets towards a common vanishing point.
+// A full-width, pointer-responsive ribbon with no opaque canvas background.
 // Luminance bins control the glowing particles on the front sheet.
 export default function Field({ histogram, progress }) {
   const ref = useRef(null),
@@ -41,72 +41,64 @@ export default function Field({ histogram, progress }) {
       x += (tx - x) * 0.075;
       y += (ty - y) * 0.075;
       const t = reduce ? 0 : now * 0.00032 + progress.get() * 1.6;
-      const cx = w * (0.5 + x * 0.08),
-        cy = h * (0.5 + y * 0.1);
+      const cy = h * (0.5 + y * 0.1);
       ctx.clearRect(0, 0, w, h);
-      const gradient = ctx.createLinearGradient(0, 0, w, h * 0.12);
-      ["#7c35d4", "#ef236c", "#ff3347", "#ff2944", "#9433ee"].forEach((c, i) =>
-        gradient.addColorStop(i / 4, c),
+      // An open ribbon passes behind the type. Each column samples the
+      // brightness histogram from shadows on the left to highlights on the right.
+      const gradient = ctx.createLinearGradient(0, 0, w, 0);
+      ["#ae69ff", "#db4fa0", "#fc4163", "#ff2d46", "#ff765c"].forEach(
+        (color, i) => gradient.addColorStop(i / 4, color),
       );
       ctx.strokeStyle = gradient;
-      ctx.lineWidth = 0.87;
-      ctx.fillStyle = "#ff5266";
-      const columns = w < 660 ? 52 : 104,
-        depth = w < 660 ? 21 : 34;
-      for (const sign of [-1, 1]) {
-        const previous = [];
-        for (let j = 0; j <= depth; j++) {
-          const z = (j + (t % 1)) / depth;
-          const s = 0.42 + 1.2 * z * z;
-          ctx.globalAlpha =
-            (0.25 + 0.57 * Math.sin(z * Math.PI)) *
-            Math.min(1, z * 15, (1.05 - z) * 14);
-          ctx.beginPath();
-          for (let i = 0; i <= columns; i++) {
-            const u = i / columns - 0.5;
-            const px = cx + w * s * u * 2;
-            const wave =
-              Math.sin(10 * u + z * 4.8 + t + sign) * 0.072 +
-              Math.sin(17 * u - z * 5 + t * 0.65) * 0.026;
-            const py =
-              cy + sign * h * (0.145 + 0.45 * z * z + wave * (0.4 + z));
-            if (j) {
-              ctx.moveTo(...previous[i]);
-              ctx.lineTo(px, py);
-            }
-            if (i) {
-              ctx.lineTo(...previous[i - 1]);
-              ctx.moveTo(px, py);
-            }
-            previous[i] = [px, py];
-            if (sign > 0 && histogram && i % 2 === 0) {
-              const value = Math.sqrt(
-                histogram[Math.min(63, Math.floor((i / columns) * 64))] / peak,
-              );
-              const radius = 0.55 + 2 * value;
-              ctx.fillRect(px, py - value * 12, radius, radius);
-            }
+      ctx.fillStyle = gradient;
+      ctx.globalCompositeOperation = "lighter";
+      const cols = Math.min(244, Math.ceil(w / 6)),
+        rows = w < 660 ? 18 : 30;
+      const time = t * 0.68;
+      for (let row = 0; row < rows; row++) {
+        const v = row / (rows - 1);
+        const near = Math.sin(v * Math.PI);
+        ctx.beginPath();
+        for (let i = 0; i <= cols; i++) {
+          const u = i / cols,
+            side = Math.abs(2 * u - 1);
+          const amp = 0.38 + 0.63 * side;
+          const phase = u * 7.1 + time + v * 2.5;
+          const depth = Math.sin(phase * 0.88 + time * 0.24);
+          const px = w * u;
+          const dy =
+            Math.sin(phase) * 0.15 +
+            Math.sin(u * 12.5 - time * 0.74 - v * 3) * 0.058 +
+            (v - 0.5) * (0.25 + 0.21 * Math.cos(u * 8 + time));
+          const py =
+            cy + h * (dy * amp + (u - 0.5) * 0.11 + 0.05) + x * h * 0.1 * depth;
+          if (i) ctx.lineTo(px, py);
+          else ctx.moveTo(px, py);
+          const bin = histogram
+            ? Math.sqrt(histogram[Math.min(63, Math.floor(u * 64))] / peak)
+            : 0;
+          const pulse = Math.max(0, Math.sin(phase * 2.3 - time * 3));
+          const light = (0.18 + 0.82 * side) * (0.29 + 0.71 * near);
+          ctx.globalAlpha = Math.min(
+            0.94,
+            light * (0.34 + bin * 0.58 + pulse * 0.5),
+          );
+          const size = 0.7 + 1.35 * bin + near * 0.52;
+          ctx.fillRect(px, py, size, size);
+          if ((row + 3 * i) % 19 === 0) {
+            ctx.globalAlpha *= 0.26;
+            ctx.fillRect(px - 1.4, py - 1.4, size + 2.8, size + 2.8);
           }
-          ctx.stroke();
         }
+        ctx.globalAlpha = 0.055 + near * 0.13;
+        ctx.lineWidth = 0.68;
+        ctx.stroke();
       }
-      ctx.globalAlpha = 0.36;
-      ctx.beginPath();
-      for (let i = 0; i < 90; i++) {
-        let a = (i / 90 - 0.5) * w;
-        const shift = Math.sin(i * 7.3 + t) * h * 0.085;
-        ctx.moveTo(cx + a, cy - 0.33 * h + shift);
-        ctx.lineTo(cx + a, cy + 0.33 * h + shift);
-        if (i % 4 === 0) {
-          ctx.moveTo(0, cy + shift * 3);
-          ctx.lineTo(w, cy + shift * 3);
-        }
-      }
-      ctx.stroke();
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
     }
     function resize() {
-      const dpr = Math.min(1.6, devicePixelRatio);
+      const dpr = Math.min(1.5, devicePixelRatio);
       w = canvas.clientWidth;
       h = canvas.clientHeight;
       canvas.width = w * dpr;
