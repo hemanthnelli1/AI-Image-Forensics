@@ -1,122 +1,119 @@
-import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
-import Results from "./Results";
-import { ReportLinks } from "./Report";
-import api, { asset, fetchHistory } from "../api";
-import toast from "react-hot-toast";
+import { useEffect, useState } from "react";
+import { motion } from "framer-motion";
+import { ShieldAlert, ShieldCheck, LoaderCircle } from "lucide-react";
 
-export default function History({ reports = false }) {
-  const [rows, set] = useState([]),
-    [state, S] = useState("Loading cases…"),
-    [search, Q] = useState(""),
-    [filter, F] = useState(""),
-    [item, I] = useState(null);
-  function load() {
-    S("Loading cases…");
-    fetchHistory()
-      .then((res) => {
-        set(res.history.filter((r) => r.findings));
-        S("");
-      })
-      .catch(() => S("Archive unavailable. Try refreshing."));
-  }
+import { fetchHistory } from "../api";
+
+function History() {
+  const [history, setHistory] = useState([]);
+  const [loading, setLoading] = useState(true);
+
   useEffect(() => {
-    load();
+    loadHistory();
   }, []);
-  async function remove(r) {
-    if (!confirm("Delete this case, its image, maps and report permanently?"))
-      return;
+
+  async function loadHistory() {
     try {
-      await api.delete("/history/" + r.id);
-      set((old) => old.filter((x) => x.id !== r.id));
-    } catch {
-      toast.error("Could not delete case. Refresh and retry.");
+      const data = await fetchHistory();
+
+      if (Array.isArray(data)) {
+        setHistory(data);
+      } else if (Array.isArray(data.history)) {
+        setHistory(data.history);
+      } else {
+        setHistory([]);
+      }
+    } catch (err) {
+      console.error(err);
+      setHistory([]);
+    } finally {
+      setLoading(false);
     }
   }
-  if (item)
+
+  if (loading) {
     return (
-      <div className="lab">
-        <button onClick={() => I(null)}>← Back to cases</button>
-        <Results result={item} />
+      <div className="state-block">
+        <LoaderCircle className="spin" size={30} />
+        <h3 className="state-title">Loading Analysis History</h3>
       </div>
     );
-  const shown = rows.filter(
-    (r) =>
-      (!filter || r.context.labels.includes(filter)) &&
-      [r.filename, r.id, r.findings.main, r.status]
-        .join(" ")
-        .toLowerCase()
-        .includes(search.toLowerCase()),
-  );
+  }
+
   return (
-    <section className="lab archive">
-      <span className="eyebrow">TrueLensX / This browser</span>
-      <h1 className="hero-headline">{reports ? "Reports" : "History"}.</h1>
-      <p>
-        Temporary cases expire in about 24 hours and may disappear on restart.
-        Save important PDFs now.
-      </p>
-      <div className="tools">
-        <input
-          type="search"
-          aria-label="Search cases"
-          placeholder="Filename, finding, status or ID"
-          value={search}
-          onChange={(e) => Q(e.target.value)}
-        />
-        <select
-          aria-label="Image type"
-          value={filter}
-          onChange={(e) => F(e.target.value)}
-        >
-          <option value="">All types</option>
-          {[...new Set(rows.flatMap((r) => r.context.labels))].map((l) => (
-            <option key={l}>{l}</option>
-          ))}
-        </select>
-        <button onClick={load}>Refresh</button>
+    <motion.section
+      className="history-page"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+    >
+      <div className="page-head">
+        <span className="eyebrow">Archive</span>
+        <h1 className="page-title">Analysis History</h1>
+        <p className="page-sub">Previously analyzed images</p>
       </div>
-      {state ? (
-        <p>{state}</p>
-      ) : shown.length === 0 ? (
-        <div className="plate">
-          <h2>{rows.length ? "No matches" : "No saved cases"}</h2>
-          <Link to="/">Investigate an image →</Link>
+
+      {history.length === 0 ? (
+        <div className="state-block">
+          <h2 className="state-title">No History Available</h2>
+          <p>Analyze an image to create your first forensic record.</p>
         </div>
       ) : (
-        shown.map((r) => (
-          <article className="plate" key={r.id}>
-            <div className="brief">
-              <img
-                src={asset(r.layers.Original || r.original_image)}
-                alt="Case thumbnail"
-              />
-              <div>
-                <span className="code">
-                  {r.id} · {r.status}
-                </span>
-                <h3>{r.filename}</h3>
-                <p>
-                  {r.context.labels.join(", ")} · {r.findings.main}
-                </p>
-                <p>{new Date(r.date).toLocaleString()}</p>
-              </div>
-            </div>
-            <div className="tools">
-              <button
-                onClick={() => {
-                  I(r);
-                  window.scrollTo(0, 0);
-                }}
+        <div className="history-list">
+          {history.map((item, index) => {
+            const isFake = String(item.prediction || "")
+  .toUpperCase()
+  .includes("AI");
+
+            return (
+              <motion.div
+                key={item.id || index}
+                className="history-row"
+                initial={{ opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-10% 0px" }}
               >
-                Reopen
-              </button>
-              <ReportLinks item={r} />
-              <button onClick={() => remove(r)}>Delete</button>
-            </div>
-          </article>
-        ))
+                <div className="history-thumb">
+                  {item.image_path && (
+                    <img src={item.image_path} alt="History" />
+                  )}
+                </div>
+
+                <div className="history-info">
+                  <div className="history-verdict">
+                    {fake ? (
+                      <ShieldAlert size={18} className="accent" />
+                    ) : (
+                      <ShieldCheck size={18} />
+                    )}
+                    <span className={fake ? "accent" : ""}>
+                      {item.prediction}
+                    </span>
+                  </div>
+                  <span className="history-filename">
+                    {item.filename || "Unknown"}
+                  </span>
+                </div>
+
+                <div className="history-meta">
+                  <span className="history-meta-label">Confidence</span>
+                  <span className="history-meta-value">
+                    {Number(item.confidence || 0).toFixed(2)}%
+                  </span>
+                </div>
+
+                <div className="history-meta">
+                  <span className="history-meta-label">Date</span>
+                  <span className="history-meta-value">
+                    {item.created_at || "N/A"}
+                  </span>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
       )}
-    </section>
+    </motion.section>
   );
 }
+
+export default History;

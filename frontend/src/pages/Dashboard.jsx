@@ -4,34 +4,27 @@ import toast from "react-hot-toast";
 
 import Upload from "../components/Upload";
 import Results from "../components/Results";
+import Loader from "../components/Loader";
 
 import { uploadImage, healthCheck, quickVerdict } from "../api";
 
 function prepareImage(file, original) {
   let resolveInput, resolveMaps, worker, timer;
-  const input = new Promise((resolve) => {
-    resolveInput = resolve;
-  });
-  const maps = new Promise((resolve) => {
-    resolveMaps = resolve;
-  });
+  const input = new Promise(resolve => { resolveInput = resolve; });
+  const maps = new Promise(resolve => { resolveMaps = resolve; });
   const urls = [original];
-  let photo = false;
+  if (file.size <= 4 * 1024 * 1024) resolveInput(file);
   const finish = (images) => {
     clearTimeout(timer);
     worker?.terminate();
     resolveInput(null);
-    if (images) urls.push(...images.map((image) => URL.createObjectURL(image)));
+    if (images) urls.push(...images.map(image => URL.createObjectURL(image)));
     resolveMaps(images ? urls : null);
   };
   try {
-    worker = new Worker(new URL("../previews.worker.js", import.meta.url), {
-      type: "module",
-    });
+    worker = new Worker(new URL("../previews.worker.js", import.meta.url), { type: "module" });
     worker.onmessage = ({ data }) => {
-      photo ||= !!data.photo;
-      if (data.input)
-        resolveInput(new Blob([data.input], { type: "application/x-rgb-f32" }));
+      if (data.input) resolveInput(new Blob([data.input], { type: "application/x-rgb-f32" }));
       else finish(data.images);
     };
     worker.onerror = () => finish();
@@ -40,290 +33,199 @@ function prepareImage(file, original) {
   } catch {
     finish();
   }
-  return {
-    input,
-    maps,
-    get photo() {
-      return photo;
-    },
-    dispose() {
-      finish();
-      urls.forEach((url) => URL.revokeObjectURL(url));
-    },
+  return { input, maps, dispose() {
+    finish();
+    urls.forEach(url => URL.revokeObjectURL(url));
+  }};
+}
+
+function Dashboard() {
+  const requestId = useRef(0);
+  const prepared = useRef(null);
+  useEffect(() => () => prepared.current?.dispose(), []);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [preview, setPreview] = useState(null);
+
+  const [loading, setLoading] = useState(false);
+
+  const [result, setResult] = useState(null);
+
+  const [backendStatus, setBackendStatus] = useState("Checking...");
+
+  const checkBackend = async () => {
+    try {
+      const res = await healthCheck();
+      if (res.success) {
+        setBackendStatus("Online");
+      } else {
+        setBackendStatus("Offline");
+      }
+    } catch (e) {
+      console.error(e);
+      setBackendStatus("Offline");
+    }
   };
-}
 
-import api, { nonce } from "../api";
-import { Flow } from "../components/Results";
-
-export async function validate(file) {
-  if (!file || !/\.(png|jpe?g|webp|bmp)$/i.test(file.name))
-    throw Error("Choose a still JPG, PNG, WebP or BMP.");
-  if (file.size > 20971520) throw Error("Maximum size is 20 MiB.");
-  const bytes = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
-  const header = new TextDecoder("latin1").decode(bytes);
-  if (
-    (header.startsWith("\x89PNG") && header.includes("acTL")) ||
-    (header.includes("ANIM") && header.startsWith("RIFF"))
-  )
-    throw Error("Animated files are unsupported. Export a still frame.");
-  let bitmap;
-  try {
-    bitmap = await createImageBitmap(file);
-  } catch {
-    throw Error("Unable to decode this image.");
-  }
-  const { width: w, height: h } = bitmap;
-  bitmap.close();
-  if (w * h > 24e6 || Math.max(w, h) > 16000 || Math.min(w, h) < 8)
-    throw Error("Use 8–16,000 pixels per side, up to 24 megapixels.");
-}
-
-export default function Dashboard() {
-  const current = useRef(null),
-    work = useRef(null),
-    seq = useRef(0);
-  const [file, setFile] = useState(null),
-    [result, setResult] = useState(null),
-    [busy, setBusy] = useState(false);
-  const [stages, setStages] = useState([]),
-    [health, setHealth] = useState("Checking"),
-    [early, setEarly] = useState(null);
-  const [message, setMessage] = useState("");
-  async function check() {
-    setHealth("Starting or checking");
-    try {
-      const data = await healthCheck();
-      setHealth(data.readiness || "Readiness unknown");
-      if (data.readiness === "Model loading") setTimeout(check, 4000);
-    } catch {
-      setHealth("Unreachable");
-    }
-  }
-  function cancel() {
-    const job = work.current;
-    work.current = null;
-    if (job) {
-      job.abort.abort();
-      clearInterval(job.timer);
-      api.delete("/progress/" + job.id, { timeout: 5000 }).catch(() => {});
-    }
-    setBusy(false);
-    setMessage(
-      "Stopped waiting. An active operation may finish before cancellation.",
-    );
-  }
-  async function select(image) {
-    const n = ++seq.current;
-    try {
-      if (image) await validate(image);
-      if (n !== seq.current) return;
-      if (work.current) cancel();
-      current.current?.dispose();
-      const url = image && URL.createObjectURL(image);
-      current.current = image && { ...prepareImage(image, url), url };
-      setFile(image);
+  const handleFileSelect = (file) => {
+    requestId.current++;
+    setLoading(false);
+    prepared.current?.dispose();
+    prepared.current = null;
+    if (!file) {
+      setSelectedFile(null);
       setResult(null);
-      setStages([]);
-      setMessage("");
-      setEarly(null);
-    } catch (e) {
-      toast.error(e.message);
+      setPreview(null);
+      return;
     }
-  }
-  useEffect(() => {
-    check();
-    const paste = (e) => {
-      if (!e.target.closest("input,textarea") && e.clipboardData.files.length)
-        select(e.clipboardData.files[0]);
-    };
-    window.addEventListener("paste", paste);
-    return () => {
-      window.removeEventListener("paste", paste);
-      seq.current++;
-      current.current?.dispose();
-      if (work.current) cancel();
-    };
-  }, []);
-  async function analyze() {
-    const job = { id: nonce(), abort: new AbortController() };
-    work.current = job;
-    const signal = job.abort.signal;
+
+    setSelectedFile(file);
     setResult(null);
-    setBusy(true);
-    setStages([]);
-    setMessage("");
-    setEarly(null);
-    requestAnimationFrame(() =>
-      document.querySelector("#progress")?.scrollIntoView({ block: "center" }),
-    );
-    const prep = current.current;
-    prep.maps.then((images) => {
-      if (work.current === job && images) setEarly((e) => ({ ...e, images }));
-    });
-    prep.input
-      .then(async (body) => {
-        if (
-          !body ||
-          file.type !== "image/jpeg" ||
-          !prep.photo ||
-          signal.aborted
-        )
-          return;
-        const score = await quickVerdict(body, signal);
-        if (work.current === job) setEarly((e) => ({ ...e, score }));
-      })
-      .catch(() => {});
-    let pending = false;
-    job.timer = setInterval(async () => {
-      if (pending) return;
-      pending = true;
-      try {
-        const { data } = await api.get("/progress/" + job.id, {
-          signal,
-          timeout: 4500,
-        });
-        if (work.current === job && data.stages?.length) {
-          setStages(data.stages);
-          if (data.initial) setEarly((e) => ({ ...e, initial: data.initial }));
-        }
-      } catch {
-        /* Final response includes the complete event log. */
-      } finally {
-        pending = false;
-      }
-    }, 700);
+
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    prepared.current = prepareImage(file, url);
+  };
+
+  const handleAnalyze = async () => {
+    if (!selectedFile) return;
+    const id = ++requestId.current;
+
     try {
-      const res = await uploadImage(file, job.id, signal);
-      if (work.current !== job) return;
-      setResult(res);
-      setStages(res.stages);
-      requestAnimationFrame(() =>
-        document.querySelector("#overview")?.scrollIntoView(),
-      );
-    } catch (e) {
-      if (!signal.aborted)
-        setMessage(
-          e.response?.data?.message ||
-            (e.code === "ECONNABORTED"
-              ? "Investigation timed out. Check History before retrying."
-              : "Investigation unavailable. Check the backend and retry."),
-        );
-    } finally {
-      clearInterval(job.timer);
-      if (work.current === job) {
-        work.current = null;
-        setBusy(false);
-        setEarly(null);
+      setLoading(true);
+
+      const { input, maps } = prepared.current;
+      const full = uploadImage(selectedFile);
+      const quick = input.then(body => body ? quickVerdict(body) : Promise.reject());
+      const first = await Promise.any([quick, full]);
+      const previews = await maps;
+      const response = { ...first, previews };
+      if (id !== requestId.current) return;
+
+      setResult(response);
+      setLoading(false);
+      if (!response.original_image) {
+        toast.success("Verdict ready. Loading forensic images…");
+        try {
+          const complete = await full;
+          if (id !== requestId.current) return;
+          setResult({ ...complete, previews });
+        } catch {
+          if (id === requestId.current) {
+            setBackendStatus("Offline");
+            toast.error("Verdict available. Report unavailable.");
+          }
+          return;
+        }
       }
+      setBackendStatus("Online");
+      toast.success("Analysis completed!");
+    } catch (error) {
+      if (id !== requestId.current) return;
+      console.error(error);
+
+      toast.error("Analysis failed.");
+    } finally {
+      if (id === requestId.current) setLoading(false);
     }
-  }
+  };
+
+  const handleReset = () => {
+    requestId.current++;
+    prepared.current?.dispose();
+    prepared.current = null;
+    setSelectedFile(null);
+    setPreview(null);
+    setResult(null);
+  };
+
+  useEffect(() => {
+    checkBackend();
+  }, []);
+
   return (
     <motion.div
-      className="dashboard lab"
+      className="dashboard"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
+      transition={{ duration: 0.4 }}
     >
       <section className="hero">
-        <span className="eyebrow">Adaptive Forensic Intelligence</span>
-        <h1 className="hero-headline">TrueLensX.</h1>
+        <span className="eyebrow">Forensic Image Analysis</span>
+
+        <h1 className="hero-headline">
+          TRUELENS.
+        </h1>
         <p className="hero-tagline">
-          See beyond the image<span className="accent">.</span> Understand the
-          evidence<span className="accent">.</span>
+          See Beyond Reality<span className="accent">.</span>
         </p>
+
         <div className="hero-bottom">
           <p className="hero-description">
-            Inspect image structure, model signals and source clues. Bring a
-            second version to compare what changed.
+            Every image submitted is examined under full forensic scrutiny —
+            deep learning classification, Grad-CAM explainability, Error
+            Level Analysis, Frequency Domain inspection, Texture Analysis
+            and Compression Artifact detection — before a
+            verdict is issued.
           </p>
+
           <div className="hero-status">
             <span
               className={
-                "status-dot " +
-                (health === "Model ready" ? "online" : "offline")
+                backendStatus === "Online"
+                  ? "status-dot online"
+                  : "status-dot offline"
               }
             />
-            <span className="status-label">Backend — {health}</span>
-            <button className="btn-ghost" onClick={check}>
+            <span className="status-label">Backend — {backendStatus}</span>
+            <button className="btn-ghost" onClick={checkBackend}>
               Refresh
             </button>
           </div>
         </div>
       </section>
-      <section className={"upload-section " + (busy ? "scanning" : "")}>
+
+      <section className="upload-section">
         <Upload
-          selectedFile={file}
-          preview={current.current?.url}
-          onSelect={select}
+          selectedFile={selectedFile}
+          preview={preview}
+          onSelect={handleFileSelect}
         />
+
         <div className="action-row">
           <button
             className="btn-primary"
-            disabled={!file || busy}
-            onClick={analyze}
+            disabled={loading || !selectedFile}
+            onClick={handleAnalyze}
           >
-            {busy ? "Investigating…" : "Analyze image"}
+            {loading ? "Analyzing..." : "Analyze Image"}
           </button>
+
           <button
             className="btn-ghost"
-            onClick={busy ? cancel : () => select(null)}
+            disabled={loading}
+            onClick={handleReset}
           >
-            {busy ? "Cancel" : "Clear"}
+            Clear
           </button>
         </div>
-        <p className="fine">
-          Analyze sends the image to TrueLensX on Render and eligible photo
-          inputs to Vercel. Cases are temporary, cleared after about 24 hours or
-          earlier on restart. Anyone with a file link can access it. Avoid
-          sensitive uploads.
-        </p>
-        {message && <p role="alert">{message}</p>}
       </section>
-      {busy && (
-        <div id="progress" className="plate" aria-live="polite">
-          <h2>
-            {stages.length ? "Live investigation" : "Connecting & uploading"}
-          </h2>
-          {early?.initial && (
-            <div className="initial">
-              <span className="code">{early.initial.labels.join(" · ")}</span>
-              <p>
-                {early.initial.raw_score == null
-                  ? "No applicable model result"
-                  : early.initial.raw_score === 0.5
-                    ? "Inconclusive model output"
-                    : early.initial.raw_score > 0.5
-                      ? "AI class favored by the model"
-                      : "Photographic class favored by the model"}{" "}
-                · Authenticity unverified
-              </p>
-            </div>
-          )}
-          <Flow stages={stages} />
-          {early?.images && (
-            <div className="strip">
-              {early.images.map((src, i) => (
-                <figure key={src}>
-                  <img src={src} />
-                  <figcaption>
-                    {["Original", "ELA", "Frequency", "Texture"][i]}
-                  </figcaption>
-                </figure>
-              ))}
-            </div>
-          )}
-          <p>
-            {early?.images ? "Local previews" : "Processing"} · full evidence
-            pending
-            {!early?.initial && early?.score != null
-              ? " · preliminary model output received"
-              : ""}
-          </p>
-        </div>
+
+      {loading && (
+        <motion.div
+          className="loading-block"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+        >
+          <Loader
+            title="Analyzing Image"
+            message="Running the AI model, generating Grad-CAM, extracting metadata, and computing FFT, ELA, texture and compression signatures."
+          />
+        </motion.div>
       )}
-      {result && (
-        <Results key={result.id} result={result} local={current.current.url} />
-      )}
+
+      {result && <Results result={result} />}
     </motion.div>
   );
 }
+
+export default Dashboard;

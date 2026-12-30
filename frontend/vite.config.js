@@ -9,10 +9,9 @@ const renderBackend = "https://ai-image-forensics-1.onrender.com/api";
 export default defineConfig({
   plugins: [react()],
 
-  define:
-    process.env.VITE_BACKEND_URL?.trim().replace(/\/$/, "") === retiredBackend
-      ? { "import.meta.env.VITE_BACKEND_URL": JSON.stringify(renderBackend) }
-      : {},
+  define: process.env.VITE_BACKEND_URL?.trim().replace(/\/$/, "") === retiredBackend
+    ? { "import.meta.env.VITE_BACKEND_URL": JSON.stringify(renderBackend) }
+    : {},
 
   server: {
     host: "0.0.0.0",
@@ -34,14 +33,6 @@ export default defineConfig({
 
   build: {
     outDir: "dist",
-    rollupOptions: {
-      output: {
-        assetFileNames: (a) =>
-          a.name?.endsWith(".traineddata.gz")
-            ? "ocr/[name][extname]"
-            : "assets/[name]-[hash][extname]",
-      },
-    },
     sourcemap: false,
     minify: "esbuild",
     chunkSizeWarningLimit: 1000,

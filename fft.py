@@ -8,6 +8,7 @@ import argparse
 
 import cv2
 import numpy as np
+import matplotlib.pyplot as plt
 
 from config import Config
 
@@ -46,7 +47,6 @@ def compute_fft(image_path):
 
 
 def save_visualization(original, spectrum, image_path):
-    import matplotlib.pyplot as plt
     fig = plt.figure(figsize=(10, 5))
 
     plt.subplot(1, 2, 1)

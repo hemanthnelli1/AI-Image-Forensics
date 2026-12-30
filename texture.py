@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 from skimage.feature import graycomatrix, graycoprops, local_binary_pattern
 from skimage.measure import shannon_entropy
+import matplotlib.pyplot as plt
 
 from config import Config
 
@@ -66,7 +67,6 @@ def extract_features(image_path):
 def save_outputs(img, lbp, features, image_path):
     stem = Path(image_path).stem
 
-    import matplotlib.pyplot as plt
     fig = plt.figure(figsize=(10,4))
     plt.subplot(1,2,1)
     plt.imshow(img,cmap="gray")
