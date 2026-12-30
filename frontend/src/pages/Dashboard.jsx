@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import toast from "react-hot-toast";
 
@@ -6,9 +6,10 @@ import Upload from "../components/Upload";
 import Results from "../components/Results";
 import Loader from "../components/Loader";
 
-import { uploadImage, healthCheck } from "../api";
+import { uploadImage, healthCheck, quickVerdict } from "../api";
 
 function Dashboard() {
+  const requestId = useRef(0);
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
 
@@ -33,6 +34,8 @@ function Dashboard() {
   };
 
   const handleFileSelect = (file) => {
+    requestId.current++;
+    setLoading(false);
     if (!file) return;
 
     setSelectedFile(file);
@@ -44,27 +47,47 @@ function Dashboard() {
 
   const handleAnalyze = async () => {
     if (!selectedFile) return;
+    const id = ++requestId.current;
 
     try {
       setLoading(true);
 
-      const response = await uploadImage(selectedFile);
-
-      console.log(response);
+      const full = uploadImage(selectedFile);
+      const response = selectedFile.size <= 4 * 1024 * 1024
+        ? await Promise.any([full, quickVerdict(selectedFile)])
+        : await full;
+      if (id !== requestId.current) return;
 
       setResult(response);
+      setLoading(false);
+      if (!response.original_image) {
+        toast.success("Verdict ready. Loading forensic images…");
+        try {
+          const complete = await full;
+          if (id !== requestId.current) return;
+          setResult(complete);
+        } catch {
+          if (id === requestId.current) {
+            setBackendStatus("Offline");
+            toast.error("Verdict available. Charts and report unavailable.");
+          }
+          return;
+        }
+      }
       setBackendStatus("Online");
       toast.success("Analysis completed!");
     } catch (error) {
+      if (id !== requestId.current) return;
       console.error(error);
 
       toast.error("Analysis failed.");
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   };
 
   const handleReset = () => {
+    requestId.current++;
     setSelectedFile(null);
     setPreview(null);
     setResult(null);

@@ -51,6 +51,25 @@ export const uploadImage = async (file) => {
   return response.data;
 };
 
+// The lightweight function can classify while the full forensics service wakes.
+export async function quickVerdict(file) {
+  const { data } = await axios.post("/api/verdict", file, {
+    headers: { "Content-Type": file.type || "application/octet-stream" },
+    timeout: 15000,
+  });
+  if (!data?.success || !Number.isFinite(data.raw_score)) throw new Error("No verdict");
+  const probability = (data.raw_score * 100).toFixed(2) + "%";
+  return {
+    ...data,
+    analysis: {
+      Prediction: data.prediction,
+      Confidence: (data.confidence * 100).toFixed(2) + "%",
+      "AI Probability": probability,
+      "Overall Risk": probability,
+    },
+  };
+}
+
 /* -----------------------------
    Prediction History
 ------------------------------*/
