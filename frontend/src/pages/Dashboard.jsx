@@ -8,8 +8,41 @@ import Loader from "../components/Loader";
 
 import { uploadImage, healthCheck, quickVerdict } from "../api";
 
+function prepareImage(file, original) {
+  let resolveInput, resolveMaps, worker, timer;
+  const input = new Promise(resolve => { resolveInput = resolve; });
+  const maps = new Promise(resolve => { resolveMaps = resolve; });
+  const urls = [original];
+  if (file.size <= 4 * 1024 * 1024) resolveInput(file);
+  const finish = (images) => {
+    clearTimeout(timer);
+    worker?.terminate();
+    resolveInput(null);
+    if (images) urls.push(...images.map(image => URL.createObjectURL(image)));
+    resolveMaps(images ? urls : null);
+  };
+  try {
+    worker = new Worker(new URL("../previews.worker.js", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }) => {
+      if (data.input) resolveInput(new Blob([data.input], { type: "application/x-rgb-f32" }));
+      else finish(data.images);
+    };
+    worker.onerror = () => finish();
+    timer = setTimeout(() => finish(), 7000);
+    worker.postMessage(file);
+  } catch {
+    finish();
+  }
+  return { input, maps, dispose() {
+    finish();
+    urls.forEach(url => URL.revokeObjectURL(url));
+  }};
+}
+
 function Dashboard() {
   const requestId = useRef(0);
+  const prepared = useRef(null);
+  useEffect(() => () => prepared.current?.dispose(), []);
   const [selectedFile, setSelectedFile] = useState(null);
   const [preview, setPreview] = useState(null);
 
@@ -36,13 +69,21 @@ function Dashboard() {
   const handleFileSelect = (file) => {
     requestId.current++;
     setLoading(false);
-    if (!file) return;
+    prepared.current?.dispose();
+    prepared.current = null;
+    if (!file) {
+      setSelectedFile(null);
+      setResult(null);
+      setPreview(null);
+      return;
+    }
 
     setSelectedFile(file);
     setResult(null);
 
     const url = URL.createObjectURL(file);
     setPreview(url);
+    prepared.current = prepareImage(file, url);
   };
 
   const handleAnalyze = async () => {
@@ -52,10 +93,12 @@ function Dashboard() {
     try {
       setLoading(true);
 
+      const { input, maps } = prepared.current;
       const full = uploadImage(selectedFile);
-      const response = selectedFile.size <= 4 * 1024 * 1024
-        ? await Promise.any([full, quickVerdict(selectedFile)])
-        : await full;
+      const quick = input.then(body => body ? quickVerdict(body) : Promise.reject());
+      const first = await Promise.any([quick, full]);
+      const previews = await maps;
+      const response = { ...first, previews };
       if (id !== requestId.current) return;
 
       setResult(response);
@@ -65,11 +108,11 @@ function Dashboard() {
         try {
           const complete = await full;
           if (id !== requestId.current) return;
-          setResult(complete);
+          setResult({ ...complete, previews });
         } catch {
           if (id === requestId.current) {
             setBackendStatus("Offline");
-            toast.error("Verdict available. Charts and report unavailable.");
+            toast.error("Verdict available. Report unavailable.");
           }
           return;
         }
@@ -88,6 +131,8 @@ function Dashboard() {
 
   const handleReset = () => {
     requestId.current++;
+    prepared.current?.dispose();
+    prepared.current = null;
     setSelectedFile(null);
     setPreview(null);
     setResult(null);

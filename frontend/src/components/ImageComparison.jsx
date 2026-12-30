@@ -29,7 +29,10 @@ function ImageComparison({ result }) {
       title: "Grad-CAM",
       src: result.gradcam_image ? `${API}${result.gradcam_image}` : null,
     },
-  ].filter((item) => item.src);
+  ].map((item, index) => ({
+    ...item,
+    src: result.previews?.[index] || item.src,
+  })).filter((item) => item.src);
 
   if (!images.length) return null;
 
