@@ -59,7 +59,9 @@ logger = logging.getLogger("ForensicsAPI")
 app = Flask(__name__)
 
 app.config["SECRET_KEY"] = Config.SECRET_KEY
-app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+MAX_IMAGE_BYTES = 20 * 1024 * 1024
+# Multipart boundaries and filenames are outside the 20 MiB file allowance.
+app.config["MAX_CONTENT_LENGTH"] = MAX_IMAGE_BYTES + 64 * 1024
 
 CORS(
     app,
@@ -294,6 +296,9 @@ def analyze_upload():
         )
 
         file.save(upload_path)
+        if upload_path.stat().st_size > MAX_IMAGE_BYTES:
+            upload_path.unlink()
+            return error("Maximum file size is 20 MB.", 413)
 
         logger.info(
             f"Uploaded: {upload_path}"

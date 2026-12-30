@@ -57,14 +57,16 @@ def preprocess(image_path):
 
 
 def predict_image(image_path):
-    x = preprocess(image_path)
+    return classify(preprocess(image_path))
+
+
+def classify(x):
     with inference_lock:
         model.set_tensor(input_tensor["index"], x)
         model.invoke()
         score = float(model.get_tensor(output_tensor["index"])[0, 0])
     label = int(score >= Config.CONFIDENCE_THRESHOLD)
     return {
-        "file": str(image_path),
         "prediction": Config.CLASS_NAMES[label],
         "confidence": round(score if label else 1 - score, 4),
         "raw_score": round(score, 4),
@@ -91,6 +93,13 @@ class handler(BaseHTTPRequestHandler):
         if not 0 < length <= 4 * 1024 * 1024:
             return self.reply(413, {"success": False})
         try:
+            if self.headers.get_content_type() == "application/x-rgb-f32":
+                if length != 224 * 224 * 3 * 4:
+                    return self.reply(400, {"success": False})
+                x = np.frombuffer(self.rfile.read(length), dtype="<f4").reshape(1,224,224,3)
+                if not np.isfinite(x).all() or x.min() < 0 or x.max() > 255:
+                    return self.reply(400, {"success": False})
+                return self.reply(200, {"success": True, **classify(x)})
             with NamedTemporaryFile() as f:
                 f.write(self.rfile.read(length))
                 f.flush()
@@ -100,5 +109,4 @@ class handler(BaseHTTPRequestHandler):
                 result = predict_image(f.name)
         except (OSError, ValueError, Image.DecompressionBombError):
             return self.reply(400, {"success": False})
-        result.pop("file")
         self.reply(200, {"success": True, **result})
