@@ -1,8 +1,17 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
+// Retire only the closed Cloud Run endpoint. Other deployments and any
+// future VITE_BACKEND_URL override still use their configured API.
+const retiredBackend = "https://ai-image-forensics-x36perni6a-el.a.run.app/api";
+const renderBackend = "https://ai-image-forensics-1.onrender.com/api";
+
 export default defineConfig({
   plugins: [react()],
+
+  define: process.env.VITE_BACKEND_URL?.trim().replace(/\/$/, "") === retiredBackend
+    ? { "import.meta.env.VITE_BACKEND_URL": JSON.stringify(renderBackend) }
+    : {},
 
   server: {
     host: "0.0.0.0",
